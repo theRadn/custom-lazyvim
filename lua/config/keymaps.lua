@@ -40,9 +40,12 @@ if vim.g.neovide then
 end
 
 -- utils
-vim.keymap.set('n', '<leader><C-y>', function()
-  require('util.file-reader').copy_current_buffer()
-end, { desc = "Copy current file to clipboard" })
+vim.keymap.set("n", "<leader><C-y>", function()
+  require("util.file-reader").copy_current_buffer()
+end, { desc = "Copy current file content to clipboard" })
+vim.keymap.set("n", "<leader><C-p>", function()
+  require("util.file-path").copy_current_buffer_path()
+end, { desc = "Copy current file path to clipboard" })
 
 -- Custom LLM
 -- vim.keymap.set("n", "<leader>as", function()

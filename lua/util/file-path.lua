@@ -64,7 +64,9 @@ end
 function M.copy_selected_paths(picker, should_close)
   if type(picker) ~= "table" or not picker.selected then
     local pickers = require("snacks").picker.get()
-    picker = vim.iter(pickers):find(function(p) return p:is_focused() end) or pickers[#pickers]
+    picker = vim.iter(pickers):find(function(p)
+      return p:is_focused()
+    end) or pickers[#pickers]
   end
 
   if not picker then
@@ -95,6 +97,30 @@ function M.copy_selected_paths(picker, should_close)
   if success and should_close then
     picker:close()
   end
+end
+
+function M.copy_current_buffer_path()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local path = vim.api.nvim_buf_get_name(bufnr)
+
+  if path == "" then
+    vim.notify("Current buffer is not a file", vim.log.levels.WARN)
+    return
+  end
+
+  if vim.bo[bufnr].buftype ~= "" then
+    vim.notify("Current buffer is not a normal file buffer", vim.log.levels.WARN)
+    return
+  end
+
+  local display_path = vim.fn.fnamemodify(path, ":.")
+  vim.fn.setreg("+", display_path)
+  vim.fn.setreg("*", display_path)
+  vim.notify(
+    string.format("Copied path of current buffer file to clipboard!"),
+    vim.log.levels.INFO,
+    { title = "Snacks Picker" }
+  )
 end
 
 return M
