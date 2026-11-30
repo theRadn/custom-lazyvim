@@ -13,6 +13,14 @@ vim.keymap.set("n", "<C-a>", "ggVG", { noremap = true })
 vim.keymap.set({ "n", "v" }, "<C-S-v>", '"+p', { noremap = true })
 
 vim.keymap.set("v", "<C-c>", '"+y', { noremap = true })
+-- Append selection to system clipboard
+vim.keymap.set("v", "<A-c>", function()
+  vim.cmd('normal! "zy')
+  local current = vim.fn.getreg("+")
+  local added = vim.fn.getreg("z")
+  local sep = (current ~= "" and not current:match("\n$")) and "\n" or ""
+  vim.fn.setreg("+", current .. sep .. added)
+end, { desc = "Append selection to clipboard" })
 
 -- vim.keymap.set("n", "<Up>", "10k", { noremap = true })
 -- vim.keymap.set("n", "<Down>", "10j", { noremap = true })
@@ -43,6 +51,9 @@ end
 vim.keymap.set("n", "<leader><C-y>", function()
   require("util.file-reader").copy_current_buffer()
 end, { desc = "Copy current file content to clipboard" })
+vim.keymap.set("n", "<leader><A-y>", function()
+  require("util.file-reader").append_current_buffer()
+end, { desc = "Append current file content to clipboard" })
 vim.keymap.set("n", "<leader><C-p>", function()
   require("util.file-path").copy_current_buffer_path()
 end, { desc = "Copy current file path to clipboard" })

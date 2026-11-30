@@ -68,6 +68,24 @@ function M.copy_to_clipboard(compiled_content)
   return true
 end
 
+function M.append_to_clipboard(compiled_content)
+  if #compiled_content == 0 then
+    vim.notify("No files to append!", vim.log.levels.WARN)
+    return false
+  end
+  local current = vim.fn.getreg("+")
+  local added = table.concat(compiled_content, "\n\n")
+  local final_output = current ~= "" and (current:gsub("\n+$", "") .. "\n\n" .. added) or added
+  vim.fn.setreg("+", final_output)
+  vim.fn.setreg("*", final_output)
+  vim.notify(
+    string.format("Appended content of %d file(s) to clipboard!", #compiled_content),
+    vim.log.levels.INFO,
+    { title = "Snacks Picker" }
+  )
+  return true
+end
+
 function M.copy_selected_contents(picker, should_close)
   if type(picker) ~= "table" or not picker.selected then
     local pickers = require("snacks").picker.get()
@@ -108,18 +126,18 @@ function M.copy_selected_contents(picker, should_close)
   end
 end
 
-function M.copy_current_buffer()
+local function format_current_buffer()
   local bufnr = vim.api.nvim_get_current_buf()
   local path = vim.api.nvim_buf_get_name(bufnr)
 
   if path == "" then
     vim.notify("Current buffer is not a file", vim.log.levels.WARN)
-    return
+    return nil
   end
 
   if vim.bo[bufnr].buftype ~= "" then
     vim.notify("Current buffer is not a normal file buffer", vim.log.levels.WARN)
-    return
+    return nil
   end
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
@@ -127,11 +145,23 @@ function M.copy_current_buffer()
 
   local display_path = vim.fn.fnamemodify(path, ":.")
 
-  local compiled = {
+  return {
     string.format("--- FILE: %s ---\n%s", display_path, content),
   }
+end
 
-  M.copy_to_clipboard(compiled)
+function M.copy_current_buffer()
+  local compiled = format_current_buffer()
+  if compiled then
+    M.copy_to_clipboard(compiled)
+  end
+end
+
+function M.append_current_buffer()
+  local compiled = format_current_buffer()
+  if compiled then
+    M.append_to_clipboard(compiled)
+  end
 end
 
 return M
