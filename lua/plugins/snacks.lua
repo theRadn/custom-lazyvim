@@ -13,6 +13,7 @@ return {
         input = {
           keys = {
             ["<C-h>"] = { "<c-s-w>", mode = { "i" }, expr = true, desc = "delete word" },
+            ["<C-BS>"] = { "<c-s-w>", mode = { "i" }, expr = true, desc = "delete word" },
             ["<C-y>"] = {
               function(p)
                 require("util.file-reader").copy_selected_contents(p, true)
