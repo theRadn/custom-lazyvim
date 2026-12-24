@@ -7,6 +7,15 @@ return {
     ensure_installed = {
       "stylua",
       "shfmt",
+      "prettierd",
+      "eslint_d",
+      "vtsls",
+      "basedpyright",
+      "ruff",
+      "gopls",
+      "gofumpt",
+      "goimports",
+      "golangci-lint",
     },
   },
 }
