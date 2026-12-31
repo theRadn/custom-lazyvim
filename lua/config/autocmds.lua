@@ -37,3 +37,21 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.b.autoformat = true
   end,
 })
+
+local vcs = require("util.session-git")
+local group = vim.api.nvim_create_augroup("LazyVimSessionVCS", { clear = true })
+
+vim.api.nvim_create_autocmd("BufWritePost", {
+  group = group,
+  callback = function(ev)
+    vcs.record(ev.buf)
+  end,
+})
+
+-- free memory when Neovim exits (already non-persistent)
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  group = group,
+  callback = function()
+    vcs.clear_all()
+  end,
+})

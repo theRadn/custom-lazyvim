@@ -75,6 +75,17 @@ end, { desc = "Copy current file path to clipboard" })
 --   require("util.custom-llm").select_model()
 -- end, { desc = "Select AI model" })
 
+-- session-vcs
+local vcs = require("util.session-git")
+
+vim.keymap.set("n", "<leader>vh", function()
+  vcs.picker(0, { compare_mode = "prev" })
+end, { desc = "Session VCS History (diff vs prev)" })
+
+vim.keymap.set("n", "<leader>vd", function()
+  vcs.picker(0, { compare_mode = "buffer" })
+end, { desc = "Session VCS Diff vs Current Buffer" })
+
 -- oil
 vim.keymap.set("n", "'", "<CMD>Oil<CR>", { desc = "Open parent directory" })
 vim.keymap.set("n", "<leader>'", "<cmd>cd %:p:h<cr>", { desc = "Change directory to current file" })
