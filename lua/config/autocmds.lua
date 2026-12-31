@@ -41,12 +41,26 @@ vim.api.nvim_create_autocmd("FileType", {
 local vcs = require("util.session-git")
 local group = vim.api.nvim_create_augroup("LazyVimSessionVCS", { clear = true })
 
+vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+  group = group,
+  callback = function(ev)
+    vcs.record(ev.buf)
+  end,
+})
+
 vim.api.nvim_create_autocmd("BufWritePost", {
   group = group,
   callback = function(ev)
     vcs.record(ev.buf)
   end,
 })
+
+-- Seed buffers that opened before VeryLazy loaded this file
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
+    vcs.record(buf)
+  end
+end
 
 -- free memory when Neovim exits (already non-persistent)
 vim.api.nvim_create_autocmd("VimLeavePre", {

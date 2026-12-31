@@ -48,20 +48,74 @@ local function to_text(lines)
   return table.concat(lines, "\n") .. "\n"
 end
 
+local function diff_stats(diff_text)
+  local added, removed = 0, 0
+  for _, line in ipairs(vim.split(diff_text, "\n", { plain = true })) do
+    if vim.startswith(line, "+") and not vim.startswith(line, "+++") then
+      added = added + 1
+    elseif vim.startswith(line, "-") and not vim.startswith(line, "---") then
+      removed = removed + 1
+    end
+  end
+  return added, removed
+end
+
 ---@param prev_lines string[]
 ---@param next_lines string[]
 ---@param label string
----@return string
-local function make_diff(prev_lines, next_lines, label)
-  local diff = vim.diff(to_text(prev_lines), to_text(next_lines), {
+---@return string[]
+local function build_diff_lines(prev_lines, next_lines, label)
+  local raw = vim.text.diff(to_text(prev_lines), to_text(next_lines), {
     result_type = "unified",
     ctxlen = 3,
     ignore_cr_at_eol = true,
   })
-  if not diff or diff == "" then
-    return string.format("# %s\n(no line differences)\n", label)
+
+  if not raw or raw == "" then
+    return { string.format("# %s (no line differences)", label) }
   end
-  return string.format("--- previous\n+++ %s\n%s", label, diff)
+
+  local lines = {
+    "--- previous",
+    "+++ " .. label,
+  }
+
+  for _, chunk in ipairs(vim.split(raw, "\n", { plain = true })) do
+    for _, l in ipairs(vim.split(chunk, "\r", { plain = true })) do
+      if l ~= "" then
+        table.insert(lines, l)
+      end
+    end
+  end
+
+  return lines
+end
+
+local function render_diff_preview(ctx, item)
+  local lines = item.preview_lines or {}
+  local ok_diff, diff_preview = pcall(function()
+    return require("snacks.picker.preview").diff
+  end)
+
+  if ok_diff and type(diff_preview) == "function" then
+    item.diff = table.concat(lines, "\n") .. "\n"
+    local ok = pcall(diff_preview, ctx)
+    if ok then
+      return true
+    end
+  end
+
+  ctx.preview:set_lines(lines)
+  local pbuf = ctx.preview.buf
+  if pbuf and vim.api.nvim_buf_is_valid(pbuf) then
+    vim.bo[pbuf].filetype = "diff"
+    if ctx.preview.win and vim.api.nvim_win_is_valid(ctx.preview.win) then
+      vim.wo[ctx.preview.win].wrap = false
+      vim.wo[ctx.preview.win].number = false
+      vim.wo[ctx.preview.win].relativenumber = false
+    end
+  end
+  return true
 end
 
 function M.record(buf)
@@ -100,7 +154,9 @@ function M.record(buf)
 end
 
 function M.apply(buf, target_index)
-  buf = buf or vim.api.nvim_get_current_buf()
+  if not buf or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
   local key = get_key(buf)
   local hist = M.histories[key]
   if not hist or #hist.snapshots == 0 then
@@ -117,7 +173,9 @@ function M.apply(buf, target_index)
 end
 
 function M.prev(buf)
-  buf = buf or vim.api.nvim_get_current_buf()
+  if not buf or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
   local hist = M.histories[get_key(buf)]
   if not hist or hist.index <= 1 then
     vim.notify("At oldest session snapshot", vim.log.levels.INFO)
@@ -127,7 +185,9 @@ function M.prev(buf)
 end
 
 function M.next(buf)
-  buf = buf or vim.api.nvim_get_current_buf()
+  if not buf or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
   local hist = M.histories[get_key(buf)]
   if not hist or hist.index >= #hist.snapshots then
     vim.notify("At latest session snapshot", vim.log.levels.INFO)
@@ -139,7 +199,9 @@ end
 ---@param buf? integer
 ---@param opts? { compare_mode?: "prev" | "buffer" }
 function M.picker(buf, opts)
-  buf = buf or vim.api.nvim_get_current_buf()
+  if not buf or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
   opts = opts or {}
   local key = get_key(buf)
   local hist = M.histories[key]
@@ -154,6 +216,7 @@ function M.picker(buf, opts)
   end
 
   local live_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local compare_mode = opts.compare_mode or "prev"
   local items = {}
 
   -- Newest first makes traversal feel natural; keep `snap_index` for linear apply
@@ -162,24 +225,50 @@ function M.picker(buf, opts)
     local prev_lines = (i > 1 and hist.snapshots[i - 1].lines) or {}
     local time_str = os.date("%H:%M:%S", math.floor(snap.ts / 1000))
     local marker = (i == hist.index) and "*" or " "
+    local raw_prev = vim.text.diff(to_text(prev_lines), to_text(snap.lines), {
+      result_type = "unified",
+      ctxlen = 0,
+      ignore_cr_at_eol = true,
+    }) or ""
+    local added, removed = diff_stats(raw_prev)
+
+    local preview_lines
+    if compare_mode == "buffer" then
+      preview_lines = build_diff_lines(snap.lines, live_lines, "current buffer")
+    else
+      local label = string.format("snapshot #%d (index %d/%d)", snap.id, i, #hist.snapshots)
+      preview_lines = build_diff_lines(prev_lines, snap.lines, label)
+    end
 
     table.insert(items, {
-      text = string.format("#%d %s %dL", snap.id, time_str, #snap.lines),
+      text = string.format("#%d %s %dL +%d -%d", snap.id, time_str, #snap.lines, added, removed),
       snap_index = i,
       snap = snap,
-      prev_lines = prev_lines,
-      live_lines = live_lines,
       marker = marker,
       time_str = time_str,
+      added = added,
+      removed = removed,
+      preview_lines = preview_lines,
     })
   end
 
-  local compare_mode = opts.compare_mode or "prev"
-
   Snacks.picker({
-    title = "Session VCS (linear)",
+    title = "Session VCS",
     items = items,
-    layout = { preset = "default" },
+    layout = {
+      layout = {
+        box = "horizontal",
+        width = 0.92,
+        height = 0.85,
+        {
+          box = "vertical",
+          width = 0.32,
+          { win = "input", height = 1, border = "rounded" },
+          { win = "list", border = "rounded" },
+        },
+        { win = "preview", title = "Diff", border = "rounded", width = 0.68 },
+      },
+    },
     format = function(item)
       return {
         { item.marker, item.marker == "*" and "DiagnosticInfo" or "Comment" },
@@ -188,7 +277,9 @@ function M.picker(buf, opts)
         { " " },
         { item.time_str, "Comment" },
         { " " },
-        { string.format("(%d lines)", #item.snap.lines), "NonText" },
+        { string.format("+%d", item.added), "DiffAdd" },
+        { " " },
+        { string.format("-%d", item.removed), "DiffDelete" },
       }
     end,
     preview = function(ctx)
@@ -196,20 +287,7 @@ function M.picker(buf, opts)
       if not item then
         return false
       end
-
-      local diff_text
-      if compare_mode == "buffer" then
-        diff_text = make_diff(item.snap.lines, item.live_lines, "current buffer")
-      else
-        local label = string.format("snapshot #%d (index %d/%d)", item.snap.id, item.snap_index, #hist.snapshots)
-        diff_text = make_diff(item.prev_lines, item.snap.lines, label)
-      end
-
-      ctx.preview:set_lines(vim.split(diff_text, "\n", { plain = true }))
-      if ctx.preview.buf and vim.api.nvim_buf_is_valid(ctx.preview.buf) then
-        vim.bo[ctx.preview.buf].filetype = "diff"
-      end
-      return true
+      return render_diff_preview(ctx, item)
     end,
     confirm = function(picker, item)
       picker:close()
