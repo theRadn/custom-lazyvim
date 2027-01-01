@@ -9,6 +9,28 @@ return {
       },
     },
     picker = {
+      actions = {
+        copy_diff = function(picker, item)
+          item = item or picker:current()
+          if not item then
+            vim.notify("No snapshot selected", vim.log.levels.WARN)
+            return
+          end
+
+          local text = item.diff_text
+          if not text and item.preview_lines then
+            text = table.concat(item.preview_lines, "\n")
+          end
+          if not text or text == "" then
+            vim.notify("No diff available to copy", vim.log.levels.WARN)
+            return
+          end
+
+          vim.fn.setreg("+", text)
+          vim.fn.setreg('"', text)
+          vim.notify(string.format("Copied diff for snapshot #%d to clipboard", item.snap.id), vim.log.levels.INFO)
+        end,
+      },
       win = {
         input = {
           keys = {
@@ -30,6 +52,10 @@ return {
               function(p)
                 require("util.file-symbols").copy_selected_symbols(p, true)
               end,
+              mode = { "n", "i" },
+            },
+            ["<C-d>"] = {
+              "copy_diff",
               mode = { "n", "i" },
             },
           },
