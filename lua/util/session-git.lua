@@ -14,6 +14,15 @@ M.histories = {}
 
 local MAX_SNAPSHOTS = 100
 
+local function get_display_path(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == "" then
+    return "buf:" .. tostring(buf)
+  end
+  local rel = vim.fn.fnamemodify(name, ":.")
+  return rel ~= "" and rel or name
+end
+
 local function get_key(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   if name ~= "" then
@@ -62,9 +71,10 @@ end
 
 ---@param prev_lines string[]
 ---@param next_lines string[]
----@param label string
+---@param old_label string
+---@param new_label string
 ---@return string[]
-local function build_diff_lines(prev_lines, next_lines, label)
+local function build_diff_lines(prev_lines, next_lines, old_label, new_label)
   local raw = vim.text.diff(to_text(prev_lines), to_text(next_lines), {
     result_type = "unified",
     ctxlen = 3,
@@ -72,12 +82,12 @@ local function build_diff_lines(prev_lines, next_lines, label)
   })
 
   if not raw or raw == "" then
-    return { string.format("# %s (no line differences)", label) }
+    return { string.format("# %s (no line differences)", new_label) }
   end
 
   local lines = {
-    "--- previous",
-    "+++ " .. label,
+    "--- " .. old_label,
+    "+++ " .. new_label,
   }
 
   for _, chunk in ipairs(vim.split(raw, "\n", { plain = true })) do
@@ -232,13 +242,19 @@ function M.picker(buf, opts)
     }) or ""
     local added, removed = diff_stats(raw_prev)
 
+    local display_path = get_display_path(buf)
+    local prev_time = (i > 1 and os.date("%H:%M:%S", math.floor(hist.snapshots[i - 1].ts / 1000))) or "initial"
+    local snap_label = string.format("%s (%s)", display_path, time_str)
+    local prev_label = string.format("%s (%s)", display_path, prev_time)
+
     local preview_lines
     if compare_mode == "buffer" then
-      preview_lines = build_diff_lines(snap.lines, live_lines, "current buffer")
+      preview_lines = build_diff_lines(snap.lines, live_lines, snap_label, display_path .. " (current)")
     else
-      local label = string.format("snapshot #%d (index %d/%d)", snap.id, i, #hist.snapshots)
-      preview_lines = build_diff_lines(prev_lines, snap.lines, label)
+      preview_lines = build_diff_lines(prev_lines, snap.lines, prev_label, snap_label)
     end
+
+    local diff_text = table.concat(preview_lines, "\n")
 
     table.insert(items, {
       text = string.format("#%d %s %dL +%d -%d", snap.id, time_str, #snap.lines, added, removed),
@@ -249,6 +265,7 @@ function M.picker(buf, opts)
       added = added,
       removed = removed,
       preview_lines = preview_lines,
+      diff_text = diff_text,
     })
   end
 
